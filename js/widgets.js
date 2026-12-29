@@ -1,6 +1,7 @@
 // Small UI widgets: Slider, SegTime (7-segment LCD clock), Marquee.
 
 import { clamp } from './util.js';
+import { drawBitmapText, wszState } from './wsz.js';
 
 export class Slider {
   /**
@@ -47,7 +48,15 @@ export class Slider {
   get value() { return this._v; }
   set value(v) {
     this._v = clamp(v, this.min, this.max);
-    this.el.style.setProperty('--p', (this._v - this.min) / (this.max - this.min));
+    const p = (this._v - this.min) / (this.max - this.min);
+    const st = this.el.style;
+    st.setProperty('--p', p);
+    // Frame indices for bitmap (.wsz) skins: 28-frame strips, plus a column/row split for the EQ sheet.
+    const f = Math.round(p * 27);
+    st.setProperty('--f', f);
+    st.setProperty('--fb', Math.round(Math.abs(p * 2 - 1) * 27));
+    st.setProperty('--fc', f % 14);
+    st.setProperty('--fr', Math.floor(f / 14));
   }
 
   _move(e) {
@@ -100,6 +109,13 @@ export class SegTime {
       digit() + digit();
     this.digits = [...el.querySelectorAll('.digit')];
     this.sign = el.querySelector('.sign');
+    // Bitmap digits, used (and only visible) with .wsz skins.
+    this.bm = document.createElement('div');
+    this.bm.className = 'bm-time';
+    this.bm.innerHTML = '<i class="bd"></i><i class="bd"></i><i class="bd"></i><i class="bd"></i><i class="bm-minus"></i>';
+    el.parentElement.appendChild(this.bm);
+    this.bmDigits = [...this.bm.querySelectorAll('.bd')];
+    this.bmMinus = this.bm.querySelector('.bm-minus');
     this._last = '';
     this.set(0, false);
   }
@@ -112,6 +128,8 @@ export class SegTime {
     if (str === this._last) return;
     this._last = str;
     this.sign.classList.toggle('on', remaining);
+    this.bmMinus.classList.toggle('on', remaining);
+    for (let i = 0; i < 4; i++) this.bmDigits[i].style.setProperty('--d', str[i + 1]);
     for (let i = 0; i < 4; i++) {
       const on = DIGITS[+str[i + 1]];
       for (const poly of this.digits[i].querySelectorAll('polygon')) {
@@ -123,14 +141,40 @@ export class SegTime {
 
 // ---- Scrolling title --------------------
 
+/** Small popup menu anchored above `anchor`. items: [{label, run}]. Closes on any outside click. */
+export function popupMenu(anchor, items) {
+  const doc = anchor.ownerDocument, win = doc.defaultView;
+  doc.querySelectorAll('.menu').forEach(m => m.remove());
+  const m = doc.createElement('div');
+  m.className = 'menu';
+  for (const it of items) {
+    const row = doc.createElement('div');
+    row.textContent = it.label;
+    row.addEventListener('click', () => { m.remove(); it.run(); });
+    m.appendChild(row);
+  }
+  doc.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(0, Math.min(r.left, win.innerWidth - m.offsetWidth)) + 'px';
+  m.style.top = Math.max(0, r.top - m.offsetHeight) + 'px';
+  const close = e => { if (!m.contains(e.target)) { m.remove(); doc.removeEventListener('pointerdown', close, true); } };
+  setTimeout(() => doc.addEventListener('pointerdown', close, true), 0);
+}
+
 export class Marquee {
   constructor(el) {
     this.el = el;
     this.span = el.querySelector('span');
+    this.bm = el.querySelector('.bm-text');
+    this.text = '';
+    window.addEventListener('skinchange', () => this.set(this.text));
   }
   set(text) {
+    this.text = text;
     this.el.classList.remove('scroll');
     this.span.style.animationDuration = '';
+    this.bm.style.animationDuration = '';
+    if (wszState.sheets && wszState.sheets.text) { this._setBitmap(text); return; }
     this.span.textContent = text;
     requestAnimationFrame(() => {
       if (this.span.scrollWidth > this.el.clientWidth) {
@@ -140,5 +184,29 @@ export class Marquee {
         this.el.classList.add('scroll');
       }
     });
+  }
+
+  _setBitmap(text) {
+    const visible = 153;
+    let w = drawBitmapText(this.bm, text);
+    if (w > visible) {
+      w = drawBitmapText(this.bm, `${text}   ***   ${text}   ***   `);
+      this.bm.style.animationDuration = Math.max(8, w / 2 / 18) + 's'; // ~18px/s
+      this.el.classList.add('scroll');
+    }
+  }
+}
+
+/** A tiny canvas label drawn with the skin's bitmap font (kbps / kHz readouts). */
+export class BitmapLabel {
+  constructor(canvas, minChars) {
+    this.c = canvas;
+    this.min = minChars;
+    this.text = '';
+    window.addEventListener('skinchange', () => this.set(this.text));
+  }
+  set(text) {
+    this.text = text;
+    drawBitmapText(this.c, text, this.min);
   }
 }

@@ -1,14 +1,14 @@
 import { $, clamp, fmtTime, store, toast, toastHooks } from './util.js';
-import { allSkins, applySkin, BUILTIN_SKINS } from './skins.js';
+import { applySkin, resolveSkin, addWszSkin } from './skins.js';
 import { AudioEngine, EQ_FREQS } from './audio.js';
 import { Playlist, PlaylistView } from './playlist.js';
 import { WindowManager } from './windows.js';
-import { Slider, SegTime, Marquee } from './widgets.js';
+import { Slider, SegTime, Marquee, BitmapLabel, popupMenu } from './widgets.js';
 import { WaveformView } from './waveform.js';
 import { VisualizerHost } from './visualizer.js';
 import { createBars, createScope, createRadial, createSpectrogram } from './visualizers/builtin.js';
 import { initOptions } from './options.js';
-import { native } from './native.js';
+import { native, pathToUrl } from './native.js';
 import { NativeWindowManager } from './nativewin.js';
 
 const engine = new AudioEngine();
@@ -17,7 +17,9 @@ const wm = native ? new NativeWindowManager(native, await native.win.getState())
 
 // -------------------- skins
 let skinId = store.get('skin', 'classic');
-applySkin(allSkins().find(s => s.id === skinId) || BUILTIN_SKINS[0]);
+let initialSkin;
+try { initialSkin = await resolveSkin(skinId); } catch (e) { console.warn('Could not load skin', skinId, e); initialSkin = await resolveSkin('classic'); }
+applySkin(initialSkin);
 
 // -------------------- windows
 wm.add('main', $('#win-main'));
@@ -39,6 +41,7 @@ document.querySelectorAll('[data-act="opts"]').forEach(b => b.addEventListener('
 // -------------------- main-window widgets
 const segTime = new SegTime($('#seg-time'));
 const marquee = new Marquee($('#marquee'));
+const kbpsLabel = new BitmapLabel($('#bt-kbps'), 3), khzLabel = new BitmapLabel($('#bt-khz'), 2);
 let remainingMode = store.get('remaining', false);
 $('#time-lcd').addEventListener('click', () => { remainingMode = !remainingMode; store.set('remaining', remainingMode); });
 
@@ -121,7 +124,11 @@ const fileInput = $('#file-input'), dirInput = $('#dir-input');
 // Electron: native open dialogs return real paths (so the playlist can be saved). Browser: <input type=file>.
 const openFiles = native ? async () => addPathsMaybePlay(await native.dialog.openFiles()) : () => fileInput.click();
 const openFolder = native ? async () => addPathsMaybePlay(await native.dialog.openFolder()) : () => dirInput.click();
-$('#pl-addf').onclick = openFiles;
+const isWsz = () => document.documentElement.dataset.skinType === 'wsz';
+// With a classic skin the playlist art has ADD / REM / SEL / MISC buttons; ADD and MISC open small menus.
+$('#pl-addf').onclick = e => (isWsz() ? popupMenu(e.currentTarget, [{ label: 'Files…', run: openFiles }, { label: 'Folder…', run: openFolder }]) : openFiles());
+$('#pl-sel').onclick = () => plView.selectAll();
+$('#pl-misc').onclick = e => popupMenu(e.currentTarget, [{ label: 'Clear playlist', run: () => $('#pl-clr').onclick() }, { label: 'Add folder…', run: openFolder }]);
 $('#b-eject').onclick = openFiles;
 $('#pl-addd').onclick = openFolder;
 $('#pl-rem').onclick = () => plView.removeSelected();
@@ -151,12 +158,23 @@ for (const w of wm.allWindows()) {
   w.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; body().classList.add('dragging-over'); });
   w.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; body().classList.remove('dragging-over'); } });
   w.addEventListener('dragover', e => e.preventDefault());
-  w.addEventListener('drop', e => {
+  w.addEventListener('drop', async e => {
     e.preventDefault();
     dragDepth = 0;
     body().classList.remove('dragging-over');
-    if (e.dataTransfer && e.dataTransfer.files.length) addAndMaybePlay(e.dataTransfer.files);
+    const files = [...(e.dataTransfer ? e.dataTransfer.files : [])];
+    for (const f of files.filter(f => /\.wsz$/i.test(f.name))) loadWszBytes(new Uint8Array(await f.arrayBuffer()), f.name);
+    const audio = files.filter(f => !/\.wsz$/i.test(f.name));
+    if (audio.length) addAndMaybePlay(audio);
   });
+}
+
+async function loadWszBytes(bytes, name) {
+  try {
+    const skin = await addWszSkin(bytes, name);
+    await options.selectSkin(skin.id);
+    toast(`Skin "${skin.name}" loaded`);
+  } catch (err) { toast('Could not load skin: ' + err.message); }
 }
 
 // -------------------- waveform
@@ -201,6 +219,8 @@ window.MyMP3Player = {
   registerVisualizer: def => host.register(def, { custom: true }),
   /** The audio engine (el, ctx, analyser, ...) for advanced plugins / frame providers. */
   audio: engine,
+  /** The waveform view, for advanced plugins and testing. */
+  waveform: wave,
   /** fn(frame) may add fields to `frame` (e.g. frame.beat). Returns an unregister function. */
   addFrameProvider(fn) { frameProviders.push(fn); return () => frameProviders.splice(frameProviders.indexOf(fn), 1); },
 };
@@ -223,6 +243,8 @@ function setNoTrack() {
   $('#i-kbps').textContent = '---';
   $('#i-khz').textContent = '--';
   $('#i-ch').textContent = '----';
+  kbpsLabel.set('---'); khzLabel.set('--');
+  $('#ind-mono').classList.remove('on'); $('#ind-stereo').classList.remove('on');
   $('#seek').classList.add('empty');
   seek.value = 0;
   wave.clear('No track loaded');
@@ -238,6 +260,10 @@ function updateInfo() {
   $('#i-kbps').textContent = isFinite(dur) && dur > 0 ? String(Math.round((it.file.size * 8) / dur / 1000)) : '---';
   $('#i-khz').textContent = it.sampleRate ? String(Math.round(it.sampleRate / 1000)) : '--';
   $('#i-ch').textContent = it.channels === 1 ? 'MONO' : it.channels === 2 ? 'STEREO' : '----';
+  kbpsLabel.set($('#i-kbps').textContent.slice(0, 3)); // the skin field is 3 characters wide
+  khzLabel.set($('#i-khz').textContent);
+  $('#ind-mono').classList.toggle('on', it.channels === 1);
+  $('#ind-stereo').classList.toggle('on', it.channels === 2);
 }
 
 async function loadIndex(i) {
@@ -394,7 +420,10 @@ async function openPaths(paths) {
     const added = await playlist.addPaths(audio);
     if (added.length) playIndex(playlist.items.indexOf(added[0]));
   }
-  if (skins.length) toast('Skin files: use Options ▸ Skins ▸ Load skin');
+  for (const p of skins) {
+    try { loadWszBytes(new Uint8Array(await (await fetch(pathToUrl(p))).arrayBuffer()), p.split(/[\\/]/).pop()); }
+    catch (err) { toast('Could not load skin: ' + err.message); }
+  }
 }
 if (native) {
   document.body.classList.add('native');

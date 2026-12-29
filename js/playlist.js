@@ -168,6 +168,11 @@ export class PlaylistView {
     this.render();
   }
 
+  selectAll() {
+    this.sel = new Set(this.pl.items.map(it => it.id));
+    this.render();
+  }
+
   removeSelected() {
     if (this.sel.size) this.pl.remove([...this.sel]);
     this.sel.clear();

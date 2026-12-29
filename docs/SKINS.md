@@ -1,6 +1,23 @@
 # Skins
 
-A skin is a JSON file. Load it from **◆ Options ▸ Skins ▸ Load skin (.json)…**; it is remembered between visits.
+Two kinds of skin are supported: classic Winamp 2 **`.wsz`** bitmap skins and small **JSON** colour skins.
+
+## Classic Winamp skins (`.wsz`)
+
+Load one from **◆ Options ▸ Skins ▸ Load skin (.wsz / .json)…**, drop a `.wsz` onto any player window, or (desktop app)
+double-click / "Open with" a `.wsz` in Explorer. Skins are remembered between runs.
+
+What is skinned from the bitmaps: the **main window** (`main`, `titlebar`, `cbuttons`, `numbers`/`nums_ex`, `playpaus`,
+`posbar`, `volume`, `balance`, `shufrep`, `monoster`, `text`), the **equalizer** (`eqmain`) and the **playlist** frame
+(`pledit` + `pledit.txt` colours). The visualizer uses `viscolor.txt`. The visualizer, waveform and options windows have no
+bitmap art in Winamp skins, so they are recoloured from the skin's palette.
+
+Not supported yet: shade-mode art, the EQ AUTO button and response graph, the playlist's mini transport buttons and scrollbar
+art (drawn by the skin but not clickable), `region.txt` shaped windows, and the `gen`/`mb`/`video` sheets.
+
+## JSON colour skins
+
+A JSON skin is a file. Load it from **◆ Options ▸ Skins ▸ Load skin (.json)…**; it is remembered between visits.
 To start a new skin, switch to the built-in one closest to what you want and click **Export current**.
 
 ```json

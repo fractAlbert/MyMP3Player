@@ -3,6 +3,7 @@
 // See docs/SKINS.md for the full variable list.
 
 import { store, mirrorAll } from './util.js';
+import { wszState, buildWszSkin } from './wsz.js';
 
 export const SKIN_VARS = [
   '--chrome', '--chrome-hi', '--chrome-lo', '--title-a', '--title-b', '--title-text',
@@ -120,6 +121,8 @@ export function applySkin(skin) {
   }
   st.textContent = safeCss(skin.css);
   root.dataset.skin = skin.id;
+  root.dataset.skinType = skin.type || 'json';
+  wszState.sheets = skin.sheets || null;
   mirrorAll();
   window.dispatchEvent(new CustomEvent('skinchange', { detail: skin }));
 }
@@ -152,8 +155,31 @@ export function removeCustomSkin(id) {
 
 export const allSkins = () => [...BUILTIN_SKINS, ...getCustomSkins()];
 
+// ---- classic Winamp (.wsz) skins: stored as base64 zips, rebuilt on demand
+const wszCache = new Map();
+const toB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
+const fromB64 = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+
+/** Resolve any skin id to an applicable skin object (decoding .wsz skins on first use). */
+export async function resolveSkin(id) {
+  const s = allSkins().find(x => x.id === id);
+  if (!s) return BUILTIN_SKINS[0];
+  if (s.type !== 'wsz') return s;
+  if (!wszCache.has(id)) wszCache.set(id, await buildWszSkin(fromB64(s.b64), { id, name: s.name }));
+  return wszCache.get(id);
+}
+
+export async function addWszSkin(bytes, fileName) {
+  const skin = await buildWszSkin(bytes, { name: fileName.replace(/\.(wsz|zip)$/i, '') });
+  wszCache.set(skin.id, skin);
+  const list = getCustomSkins().filter(x => x.id !== skin.id);
+  list.push({ id: skin.id, name: skin.name, type: 'wsz', b64: toB64(bytes) });
+  store.set('skins', list);
+  return skin;
+}
+
 /** Snapshot the currently computed skin variables (for export). */
-export function snapshotSkin(id, name) {
+export function snapshotSkin(id, name) {  // JSON skins only
   const cs = getComputedStyle(document.documentElement);
   const vars = {};
   for (const k of SKIN_VARS) vars[k] = cs.getPropertyValue(k).trim();

@@ -3,9 +3,9 @@
 A client-side, Winamp-style MP3 player that runs entirely in the browser. No server, no uploads, no build step.
 
 - **Winamp look**: main window, equalizer, playlist, draggable/snapping/shade-able windows, 7-segment LCD clock, scrolling title.
-- **Skins**: JSON colour skins (5 built in), load your own — [docs/SKINS.md](docs/SKINS.md).
+- **Skins**: classic Winamp 2 `.wsz` skins (main, EQ and playlist windows), plus JSON colour skins (5 built in) — [docs/SKINS.md](docs/SKINS.md).
 - **Visualizations**: spectrum bars, oscilloscope, radial burst, spectrogram, plus a **plugin API** — [docs/PLUGINS.md](docs/PLUGINS.md).
-- **Waveform**: whole-track waveform with zoom (wheel / slider / `+` `-`), pan (drag), click-to-seek, overview strip, follow-playhead.
+- **Waveform**: whole-track waveform (with a loading progress bar) with zoom (wheel / slider / `+` `-`), pan (drag), click-to-seek, overview strip, follow-playhead.
 - 10-band EQ with presets, balance, shuffle/repeat, ID3 tags, drag-and-drop files and folders.
 
 ## Run it

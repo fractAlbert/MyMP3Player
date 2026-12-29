@@ -38,6 +38,7 @@ export const toastHooks = { fn: null };
 /** Copy skin variables / skin CSS from the main document into another document. */
 export function mirrorStyles(doc) {
   doc.documentElement.style.cssText = document.documentElement.style.cssText;
+  doc.documentElement.dataset.skinType = document.documentElement.dataset.skinType || '';
   const src = document.getElementById('skin-css');
   let st = doc.getElementById('skin-css');
   if (!st) { st = doc.createElement('style'); st.id = 'skin-css'; doc.head.appendChild(st); }

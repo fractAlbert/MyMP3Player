@@ -281,13 +281,13 @@ if (!app.requestSingleInstanceLock()) {
       const r = await dialog.showOpenDialog({ title: 'Add folder', properties: ['openDirectory'] });
       return r.canceled ? [] : scanFolder(r.filePaths[0]);
     });
-    ipcMain.handle('dialog:read-text', async (_e, kind) => {
-      const filters = kind === 'skin' ? [{ name: 'Skin (JSON)', extensions: ['json'] }] : [{ name: 'Visualizer plugin', extensions: ['js', 'mjs'] }];
+    ipcMain.handle('dialog:read-file', async (_e, kind) => {
+      const filters = kind === 'skin' ? [{ name: 'Skins', extensions: ['wsz', 'zip', 'json'] }] : [{ name: 'Visualizer plugin', extensions: ['js', 'mjs'] }];
       const r = await dialog.showOpenDialog({ title: kind === 'skin' ? 'Load skin' : 'Load visualizer plugin', properties: ['openFile'], filters });
       if (r.canceled) return null;
       const p = r.filePaths[0];
-      if (fs.statSync(p).size > 5_000_000) throw new Error('File too large');
-      return { name: path.basename(p), text: fs.readFileSync(p, 'utf8') };
+      if (fs.statSync(p).size > 20_000_000) throw new Error('File too large');
+      return { name: path.basename(p), bytes: new Uint8Array(fs.readFileSync(p)) };
     });
 
     // ---- IPC: windows

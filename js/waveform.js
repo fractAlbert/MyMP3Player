@@ -4,7 +4,7 @@
 // (block sizes 32, 256, 2048, ...), then render any zoom level by picking the
 // pyramid level that has roughly one bin per screen pixel.
 
-import { clamp, fmtTime } from './util.js';
+import { clamp, fmtTime, store } from './util.js';
 
 const BASE_BLOCK = 32;
 const FACTOR = 8;
@@ -72,6 +72,7 @@ export class WaveformView {
     this.onSeek = onSeek;
     this.peaks = null;
     this.message = 'No track loaded';
+    this.progress = null; // { frac: number | null } while decoding/analysing; null otherwise
     this.job = 0;
     this.start = 0;
     this.span = 10;
@@ -126,27 +127,65 @@ export class WaveformView {
   clear(msg = 'No track loaded') {
     this.job++;
     this.peaks = null;
+    this.progress = null;
     this.message = msg;
     this.start = 0;
     this._key = this._okey = '';
   }
 
   async load(file, audioCtx) {
-    this.clear('Decoding…');
+    this.clear('Loading waveform…');
+    this._t0 = performance.now();
     const id = this.job;
+    // decodeAudioData() reports no progress, so the bar is driven by an estimate: file size x the speed
+    // measured on previous loads of this file type (remembered). It eases toward, but never reaches,
+    // the end of the decode share until decoding really finishes; analysis then reports true progress.
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    const speeds = store.get('wfSpeed', {});
+    const sp = speeds[ext] || { d: 40, a: 4 }; // ms per MB of file
+    const mb = Math.max(0.05, file.size / 1048576);
+    const estD = Math.max(250, mb * sp.d), estA = Math.max(100, mb * sp.a);
+    this._shown = 0; this._shownT = performance.now();
+    this.progress = { phase: 'decode', t0: performance.now(), estD, share: estD / (estD + estA), frac: 0 };
     try {
       const ab = await file.arrayBuffer();
       if (id !== this.job) return;
       const buf = await audioCtx.decodeAudioData(ab);
       if (id !== this.job) return;
-      this.message = 'Analysing… 0%';
-      const peaks = await analyze(buf, p => { if (id === this.job) this.message = `Analysing… ${Math.round(p * 100)}%`; }, () => id !== this.job);
+      const tDecoded = performance.now();
+      this.progress = { phase: 'analyze', share: this.progress.share, frac: 0 };
+      const peaks = await analyze(buf, p => { if (id === this.job) this.progress.frac = p; }, () => id !== this.job);
       if (!peaks || id !== this.job) return;
+      const aMs = performance.now() - tDecoded;
+      speeds[ext] = { d: this._blend(sp.d, (tDecoded - this._t0) / mb), a: this._blend(sp.a, aMs / mb) };
+      store.set('wfSpeed', speeds);
+      // finishing sweep: let the bar glide to 100% before the wave replaces it
+      this.progress = { phase: 'finish', share: 1, frac: 1 };
+      await new Promise(r => setTimeout(r, 450));
+      if (id !== this.job) return;
+      this.progress = null;
       this.peaks = peaks;
       this.fit();
     } catch (e) {
-      if (id === this.job) this.message = 'Waveform unavailable: ' + (e && e.message ? e.message : 'decode failed');
+      if (id === this.job) { this.progress = null; this.message = 'Waveform unavailable: ' + (e && e.message ? e.message : 'decode failed'); }
     }
+  }
+
+  _blend(old, measured) { return isFinite(measured) && measured > 0 ? old * 0.5 + measured * 0.5 : old; }
+
+  /** Overall load fraction 0..1 (estimated while decoding, real while analysing). */
+  _progressFrac() {
+    const p = this.progress;
+    if (!p) return 0;
+    const now = performance.now(), dt = Math.min(100, now - this._shownT);
+    this._shownT = now;
+    let target;
+    if (p.phase === 'decode') target = p.share * (1 - Math.exp((-2.2 * (now - p.t0)) / p.estD));
+    else target = p.share + (1 - p.share) * p.frac;
+    // never move backwards; chase the target smoothly (fast enough to finish within the sweep)
+    const tau = p.phase === 'decode' ? 1 : p.phase === 'finish' ? 90 : 160;
+    this._shown = Math.max(this._shown, this._shown + (target - this._shown) * (1 - Math.exp(-dt / tau)));
+    return this._shown;
   }
 
   // ---- view state --------------------
@@ -366,6 +405,18 @@ export class WaveformView {
     }
   }
 
+  _drawProgress(c, w, h, k, frac) {
+    const bw = Math.min(w * 0.6, 360 * k), bh = Math.max(4, 8 * k);
+    const x = (w - bw) / 2, y = h / 2 + 10 * k;
+    c.strokeStyle = this.col.text; c.lineWidth = Math.max(1, k * 0.8);
+    c.strokeRect(x + 0.5, y + 0.5, bw - 1, bh - 1);
+    c.save();
+    c.beginPath(); c.rect(x + 2, y + 2, bw - 4, bh - 4); c.clip();
+    c.fillStyle = this.col.accent;
+    c.fillRect(x, y, bw * frac, bh);
+    c.restore();
+  }
+
   /** Call every animation frame. */
   draw(cur) {
     this.cur = cur;
@@ -379,8 +430,11 @@ export class WaveformView {
       c.fillStyle = this.col.bg; c.fillRect(0, 0, w, h);
       c.fillStyle = this.col.text; c.font = `${12 * k}px sans-serif`;
       c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(this.message, w / 2, h / 2);
+      const frac = this.progress ? this._progressFrac() : null;
+      const label = this.progress ? `Loading waveform… ${Math.min(99, Math.floor(frac * 100))}%` : this.message;
+      c.fillText(label, w / 2, h / 2 - (this.progress ? 8 * k : 0));
       c.textAlign = 'left';
+      if (this.progress) this._drawProgress(c, w, h, k, frac);
       this.oc.fillStyle = this.col.bg; this.oc.fillRect(0, 0, this.ov.width, this.ov.height);
       this.info.textContent = '';
       return;
