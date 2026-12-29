@@ -19,6 +19,9 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
 const AUDIO_MIME = { '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav',
   '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.weba': 'audio/webm', '.webm': 'audio/webm' };
 
+// Chromium's own media-session handling grabs the hardware media keys before globalShortcut sees them.
+app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService');
+
 protocol.registerSchemesAsPrivileged([{
   scheme: 'app',
   privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
@@ -432,7 +435,10 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     for (const [key, name] of [['MediaPlayPause', 'playpause'], ['MediaNextTrack', 'next'], ['MediaPreviousTrack', 'prev'], ['MediaStop', 'stop']]) {
-      try { globalShortcut.register(key, () => mainWin && mainWin.webContents.send('media-key', name)); } catch { /* key unavailable */ }
+      try {
+        const ok = globalShortcut.register(key, () => { if (process.env.MMP3_DEBUG) console.log('[media key]', name); if (mainWin) mainWin.webContents.send('media-key', name); });
+        if (!ok) console.warn('[media keys] could not register', key, '(another app may own it)');
+      } catch (e) { console.warn('[media keys] error registering', key, e.message); }
     }
   });
   app.on('before-quit', () => { quitting = true; try { fs.writeFileSync(layoutFile, JSON.stringify(layout)); } catch { /* ignore */ } });
