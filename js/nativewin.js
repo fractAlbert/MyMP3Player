@@ -68,14 +68,14 @@ export class NativeWindowManager extends EventTarget {
 
   _mainButtons(el) {
     const bar = el.querySelector('.titlebar');
-    const mk = (txt, title, fn) => {
+    const mk = (txt, title, act, fn) => {
       const b = document.createElement('button');
-      b.className = 'tb-btn'; b.textContent = txt; b.title = title;
+      b.className = 'tb-btn'; b.textContent = txt; b.title = title; b.dataset.act = act;
       b.addEventListener('click', fn);
       bar.appendChild(b);
     };
-    mk('_', 'Minimize all', () => this.n.win.minimizeAll());
-    mk('✕', 'Quit', () => this.n.win.quit());
+    mk('_', 'Minimize all', 'minimize', () => this.n.win.minimizeAll());
+    mk('✕', 'Quit', 'quit', () => this.n.win.quit());
   }
 
   allWindows() { return [...this.wins.values()].map(w => w.win); }

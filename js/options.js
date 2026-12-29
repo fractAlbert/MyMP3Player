@@ -2,18 +2,18 @@
 
 import { store, toast, download } from './util.js';
 import { native } from './native.js';
-import { allSkins, applySkin, parseSkin, addCustomSkin, removeCustomSkin, getCustomSkins, snapshotSkin, BUILTIN_SKINS } from './skins.js';
+import { allSkins, applySkin, parseSkin, addCustomSkin, removeCustomSkin, getCustomSkins, snapshotSkin, resolveSkin, addWszSkin, BUILTIN_SKINS } from './skins.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-/** Pick a text file (skin .json / plugin .js): native dialog in Electron, <input type=file> in a browser. */
+/** Pick a file (skin .json/.wsz, plugin .js): native dialog in Electron, <input type=file> in a browser. Resolves {name, bytes} or null. */
 function pickText(kind, input) {
-  if (native) return native.dialog.readText(kind);
+  if (native) return native.dialog.readFile(kind);
   return new Promise(resolve => {
     input.onchange = async () => {
       const f = input.files[0];
       input.value = '';
-      resolve(f ? { name: f.name, text: await f.text() } : null);
+      resolve(f ? { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) } : null);
     };
     input.click();
   });
@@ -27,10 +27,10 @@ export function initOptions({ root, host, wm, skinId, setSkinId }) {
     <h3>SKINS</h3>
     <div class="list" id="o-skins"></div>
     <div class="row">
-      <button class="btn" id="o-skin-load">LOAD SKIN (.json)…</button>
+      <button class="btn" id="o-skin-load">LOAD SKIN (.wsz / .json)…</button>
       <button class="btn" id="o-skin-export">EXPORT CURRENT</button>
     </div>
-    <p>A skin is a small JSON file of colours (and optional CSS). See <kbd>docs/SKINS.md</kbd>.</p>
+    <p>Classic Winamp 2 <kbd>.wsz</kbd> skins, or a small JSON colour skin. See <kbd>docs/SKINS.md</kbd>.</p>
 
     <h3>VISUALIZERS</h3>
     <div class="list" id="o-vis"></div>
@@ -76,8 +76,9 @@ export function initOptions({ root, host, wm, skinId, setSkinId }) {
     }
     selectSkin(id);
   });
-  function selectSkin(id) {
-    const skin = allSkins().find(s => s.id === id) || BUILTIN_SKINS[0];
+  async function selectSkin(id) {
+    let skin;
+    try { skin = await resolveSkin(id); } catch (err) { toast('Could not load skin: ' + err.message); skin = BUILTIN_SKINS[0]; }
     currentSkin = skin.id;
     applySkin(skin);
     setSkinId(skin.id);
@@ -87,14 +88,16 @@ export function initOptions({ root, host, wm, skinId, setSkinId }) {
     try {
       const f = await pickText('skin', skinInput);
       if (!f) return;
-      const skin = parseSkin(JSON.parse(f.text));
-      addCustomSkin(skin);
-      selectSkin(skin.id);
+      let skin;
+      if (/\.(wsz|zip)$/i.test(f.name)) skin = await addWszSkin(f.bytes, f.name);
+      else { skin = parseSkin(JSON.parse(new TextDecoder().decode(f.bytes))); addCustomSkin(skin); }
+      await selectSkin(skin.id);
       toast(`Skin "${skin.name}" loaded`);
     } catch (err) { toast('Could not load skin: ' + err.message); }
   };
   $o('#o-skin-export').onclick = () => {
     const s = allSkins().find(x => x.id === currentSkin) || BUILTIN_SKINS[0];
+    if (s.type === 'wsz') { toast('Classic .wsz skins are already a file; export applies to JSON skins.'); return; }
     const snap = snapshotSkin('my-' + s.id, 'My ' + s.name);
     download(`${snap.id}.skin.json`, JSON.stringify(snap, null, 2));
   };
@@ -144,7 +147,7 @@ export function initOptions({ root, host, wm, skinId, setSkinId }) {
   $o('#o-plug-load').onclick = async () => {
     try {
       const f = await pickText('plugin', pluginInput);
-      if (f) await loadText(f.text, f.name);
+      if (f) await loadText(new TextDecoder().decode(f.bytes), f.name);
     } catch (err) { toast('Plugin failed to load: ' + err.message); }
   };
   $o('#o-plug-add').onclick = async () => {

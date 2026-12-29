@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld('native', {
   dialog: {
     openFiles: () => ipcRenderer.invoke('dialog:open-files'),
     openFolder: () => ipcRenderer.invoke('dialog:open-folder'),
-    readText: kind => ipcRenderer.invoke('dialog:read-text', kind),
+    readFile: kind => ipcRenderer.invoke('dialog:read-file', kind),
   },
   win: {
     getState: () => ipcRenderer.invoke('win:get-state'),

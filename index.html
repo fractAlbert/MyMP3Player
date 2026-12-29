@@ -25,8 +25,9 @@
       </div>
       <div class="lcd" id="minivis-box" title="Click to switch visualizer"><canvas id="minivis"></canvas></div>
       <div class="lcd" id="info-lcd">
-        <div id="marquee"><span>MyMP3Player</span></div>
+        <div id="marquee"><span>MyMP3Player</span><canvas class="bm-text"></canvas></div>
         <div id="tech"><b id="i-kbps">---</b> kbps <b id="i-khz">--</b> kHz <b id="i-ch" class="chan">----</b></div>
+        <canvas id="bt-kbps" class="bt"></canvas><canvas id="bt-khz" class="bt"></canvas><i id="ind-mono" class="ind"></i><i id="ind-stereo" class="ind"></i>
       </div>
       <div id="vol" title="Volume"></div>
       <div id="bal" title="Balance (double-click to centre)"></div>
@@ -72,6 +73,8 @@
         <button class="btn" id="pl-addf" title="Add files">+FILE</button>
         <button class="btn" id="pl-addd" title="Add a folder">+DIR</button>
         <button class="btn" id="pl-rem" title="Remove selected (Del)">REM</button>
+        <button class="btn" id="pl-sel" title="Select all">SEL</button>
+        <button class="btn" id="pl-misc" title="More…">MISC</button>
         <button class="btn" id="pl-clr" title="Clear playlist">CLR</button>
         <span id="pl-total"></span>
       </div>
