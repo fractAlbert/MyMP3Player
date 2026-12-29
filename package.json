@@ -1,0 +1,65 @@
+{
+  "name": "mymp3player",
+  "version": "0.2.0",
+  "description": "Winamp-style MP3 player with skins, visualizer plugins and a zoomable waveform",
+  "main": "electron/main.js",
+  "private": true,
+  "author": "fractAlbert",
+  "scripts": {
+    "start": "electron .",
+    "web": "python -m http.server 8080",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.fractalbert.mymp3player",
+    "productName": "MyMP3Player",
+    "files": [
+      "electron/**",
+      "index.html",
+      "css/**",
+      "js/**",
+      "skins/**",
+      "plugins/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "fileAssociations": [
+      {
+        "ext": "mp3",
+        "name": "MP3 audio",
+        "role": "Editor"
+      },
+      {
+        "ext": "ogg",
+        "name": "Ogg audio",
+        "role": "Editor"
+      },
+      {
+        "ext": "wav",
+        "name": "WAV audio",
+        "role": "Editor"
+      },
+      {
+        "ext": "flac",
+        "name": "FLAC audio",
+        "role": "Editor"
+      },
+      {
+        "ext": "m4a",
+        "name": "M4A audio",
+        "role": "Editor"
+      },
+      {
+        "ext": "wsz",
+        "name": "Winamp skin",
+        "role": "Editor"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

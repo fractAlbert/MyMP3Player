@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MyMP3Player</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23222'/%3E%3Cpath d='M3 12V6h2v6zm4 0V3h2v9zm4 0V8h2v4z' fill='%231dff1d'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="desktop">
+  <div id="hint">Drop MP3 files here<br><small>or click <b>OPTIONS ▸ Open files</b> · playlist <b>+FILE</b> / <b>+DIR</b></small></div>
+
+  <!-- ===== Main window ===== -->
+  <section class="win" id="win-main">
+    <header class="titlebar">
+      <button class="tb-btn" data-act="opts" title="Options: skins, plugins, layout">◆</button>
+      <i class="tb-fill"></i><span class="title">MYMP3PLAYER</span><i class="tb-fill"></i>
+      <button class="tb-btn" data-act="shade" title="Shade">▁</button>
+    </header>
+    <div class="body" id="main-body">
+      <div class="lcd" id="time-lcd" title="Click to toggle elapsed / remaining">
+        <span class="state stop" id="state"></span>
+        <div id="seg-time"></div>
+      </div>
+      <div class="lcd" id="minivis-box" title="Click to switch visualizer"><canvas id="minivis"></canvas></div>
+      <div class="lcd" id="info-lcd">
+        <div id="marquee"><span>MyMP3Player</span></div>
+        <div id="tech"><b id="i-kbps">---</b> kbps <b id="i-khz">--</b> kHz <b id="i-ch" class="chan">----</b></div>
+      </div>
+      <div id="vol" title="Volume"></div>
+      <div id="bal" title="Balance (double-click to centre)"></div>
+      <button class="btn toggle" id="btn-eq" title="Equalizer (E)">EQ</button>
+      <button class="btn toggle" id="btn-pl" title="Playlist (P)">PL</button>
+      <div id="seek" title="Seek"></div>
+      <div id="transport">
+        <button class="btn" id="b-prev" title="Previous (Z)"><svg viewBox="0 0 12 10"><rect width="2" height="10"/><path d="M12 0v10L3 5z"/></svg></button>
+        <button class="btn" id="b-play" title="Play (X)"><svg viewBox="0 0 12 10"><path d="M2 0l9 5-9 5z"/></svg></button>
+        <button class="btn" id="b-pause" title="Pause (C / Space)"><svg viewBox="0 0 12 10"><rect x="1.5" width="3.2" height="10"/><rect x="7.3" width="3.2" height="10"/></svg></button>
+        <button class="btn" id="b-stop" title="Stop (V)"><svg viewBox="0 0 12 10"><rect x="1" y="0.5" width="10" height="9"/></svg></button>
+        <button class="btn" id="b-next" title="Next (B)"><svg viewBox="0 0 12 10"><path d="M0 0v10l9-5z"/><rect x="10" width="2" height="10"/></svg></button>
+        <button class="btn eject" id="b-eject" title="Open files…"><svg viewBox="0 0 12 10"><path d="M6 0l6 6H0z"/><rect y="7.4" width="12" height="2.6"/></svg></button>
+      </div>
+      <button class="btn toggle" id="btn-shuf" title="Shuffle (S)">SHUFFLE</button>
+      <button class="btn toggle" id="btn-rep" title="Repeat: off / all / one (R)">REPEAT</button>
+      <div id="strip">
+        <button class="btn toggle" id="btn-vis" title="Visualizer window (G)">VIS</button>
+        <button class="btn toggle" id="btn-wave" title="Waveform window (W)">WAVEFORM</button>
+        <button class="btn" data-act="opts">OPTIONS</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Equalizer ===== -->
+  <section class="win" id="win-eq">
+    <header class="titlebar">
+      <i class="tb-fill"></i><span class="title">EQUALIZER</span><i class="tb-fill"></i>
+      <button class="tb-btn" data-act="shade">▁</button><button class="tb-btn" data-act="close">✕</button>
+    </header>
+    <div class="body" id="eq-body"></div>
+  </section>
+
+  <!-- ===== Playlist ===== -->
+  <section class="win resizable" id="win-pl">
+    <header class="titlebar">
+      <i class="tb-fill"></i><span class="title">PLAYLIST</span><i class="tb-fill"></i>
+      <button class="tb-btn" data-act="shade">▁</button><button class="tb-btn" data-act="close">✕</button>
+    </header>
+    <div class="body pl-body">
+      <div id="pl-list" class="lcd"></div>
+      <div class="pl-foot">
+        <button class="btn" id="pl-addf" title="Add files">+FILE</button>
+        <button class="btn" id="pl-addd" title="Add a folder">+DIR</button>
+        <button class="btn" id="pl-rem" title="Remove selected (Del)">REM</button>
+        <button class="btn" id="pl-clr" title="Clear playlist">CLR</button>
+        <span id="pl-total"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Visualizer ===== -->
+  <section class="win resizable" id="win-vis">
+    <header class="titlebar">
+      <i class="tb-fill"></i><span class="title">VISUALIZATION</span><i class="tb-fill"></i>
+      <button class="tb-btn" data-act="shade">▁</button><button class="tb-btn" data-act="close">✕</button>
+    </header>
+    <div class="body vis-body">
+      <canvas id="vis" title="Click to switch visualizer · double-click for fullscreen"></canvas>
+      <div class="vis-bar">
+        <button class="btn" id="vis-prev">◀</button>
+        <select id="vis-select"></select>
+        <button class="btn" id="vis-next">▶</button>
+        <button class="btn" id="vis-full" title="Fullscreen (F)">FULL</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Waveform ===== -->
+  <section class="win resizable" id="win-wave">
+    <header class="titlebar">
+      <i class="tb-fill"></i><span class="title">WAVEFORM</span><i class="tb-fill"></i>
+      <button class="tb-btn" data-act="shade">▁</button><button class="tb-btn" data-act="close">✕</button>
+    </header>
+    <div class="body wave-body" id="wave-body"></div>
+  </section>
+
+  <!-- ===== Options ===== -->
+  <section class="win resizable" id="win-opts">
+    <header class="titlebar">
+      <i class="tb-fill"></i><span class="title">OPTIONS</span><i class="tb-fill"></i>
+      <button class="tb-btn" data-act="close">✕</button>
+    </header>
+    <div class="body opts-body" id="opts-body"></div>
+  </section>
+</div>
+
+<input type="file" id="file-input" accept="audio/*,.mp3" multiple hidden>
+<input type="file" id="dir-input" webkitdirectory multiple hidden>
+<input type="file" id="skin-input" accept=".json,application/json" hidden>
+<input type="file" id="plugin-input" accept=".js,.mjs,text/javascript" hidden>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
