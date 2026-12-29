@@ -1,3 +1,5 @@
 node_modules/
 dist/
 package-lock.json
+# third-party skins are not ours to redistribute
+*.wsz

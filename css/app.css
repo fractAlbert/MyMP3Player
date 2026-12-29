@@ -191,6 +191,9 @@ input[type=range] { accent-color: var(--accent); }
 /* ---- Electron build: every window is its own frameless OS window ---- */
 html.nw, html.nw body { background: var(--chrome); overflow: hidden; }
 .nw #hint { display: none; }
+.grip { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; z-index: 60; cursor: nwse-resize; -webkit-app-region: no-drag;
+  background: linear-gradient(135deg, transparent 0 45%, var(--chrome-hi, #889) 45% 52%, transparent 52% 62%, var(--chrome-hi, #889) 62% 69%, transparent 69% 79%, var(--chrome-hi, #889) 79% 86%, transparent 86%); opacity: .8; }
+.win.shade .grip { display: none; }
 .nw #desktop { position: fixed; inset: 0; }
 .nw .win { left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; transform: none;
   resize: none !important; min-width: 0; min-height: 0; box-shadow: inset 1px 1px 0 var(--chrome-hi), inset -1px -1px 0 var(--chrome-lo); }

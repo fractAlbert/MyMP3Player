@@ -133,7 +133,7 @@ export async function buildWszSkin(bytes, { id, name } = {}) {
   const files = await unzip(bytes);
   const sheets = {};
   for (const s of SHEETS) sheets[s] = await loadSheet(files, s);
-  if (!sheets.main) throw new Error('Not a Winamp skin: main.bmp is missing');
+  if (!sheets.main) throw new Error('Not a classic skin: main.bmp is missing');
   if (sheets.main.w < 275 || sheets.main.h < 116) throw new Error('main.bmp is smaller than 275x116');
 
   const dec = n => (files.has(n) ? new TextDecoder('windows-1252').decode(files.get(n)) : '');
@@ -164,7 +164,7 @@ export async function buildWszSkin(bytes, { id, name } = {}) {
     '--desktop-bg': hex(mix(chrome, [0, 0, 0], 0.7)),
   };
 
-  const nm = name || 'Winamp skin';
+  const nm = name || 'Classic skin';
   const slug = nm.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
   return {
     id: id || `wsz-${slug}-${bytes.length}`, name: nm, type: 'wsz', vars, sheets,
