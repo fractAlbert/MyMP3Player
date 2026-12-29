@@ -62,8 +62,26 @@ export class NativeWindowManager extends EventTarget {
     this.wins.set(id, w);
     el.querySelectorAll('[data-act="close"]').forEach(b => b.addEventListener('click', () => this.setOpen(id, false)));
     el.querySelectorAll('[data-act="shade"]').forEach(b => b.addEventListener('click', () => this.toggleShade(id)));
+    if (['pl', 'vis', 'wave', 'opts'].includes(id)) this._grip(win, el, id);
     this.n.win.ready(id);
     return w;
+  }
+
+  /** Visible resize grip (bottom-right). Pointer movement is forwarded; main reads the cursor and resizes. */
+  _grip(win, el, id) {
+    const g = win.document.createElement('div');
+    g.className = 'grip';
+    g.title = 'Drag to resize';
+    g.addEventListener('pointerdown', e => {
+      g.setPointerCapture(e.pointerId);
+      this.n.win.resizeStart(id);
+      e.preventDefault();
+    });
+    g.addEventListener('pointermove', e => { if (g.hasPointerCapture(e.pointerId)) this.n.win.resizeMove(); });
+    const end = e => { if (g.hasPointerCapture(e.pointerId)) { g.releasePointerCapture(e.pointerId); this.n.win.resizeEnd(); } };
+    g.addEventListener('pointerup', end);
+    g.addEventListener('pointercancel', end);
+    el.appendChild(g);
   }
 
   _mainButtons(el) {

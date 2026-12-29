@@ -1,6 +1,6 @@
 # Skins
 
-Two kinds of skin are supported: classic Winamp 2 **`.wsz`** bitmap skins and small **JSON** colour skins.
+Two kinds of skin are supported: classic Winamp 2-format **`.wsz`** bitmap skins and small **JSON** colour skins.
 
 ## Classic Winamp skins (`.wsz`)
 
@@ -60,4 +60,4 @@ variable values and the `css` field.
 ## Going further
 
 The `css` field is appended after the app stylesheet, so you can restyle anything (`.btn`, `#time-lcd`, `.titlebar`, …).
-Classic Winamp `.wsz` bitmap skins are not supported yet.
+Classic `.wsz` bitmap skins are covered at the top of this page. They are not bundled with the app; bring your own and respect each skin author's licence.

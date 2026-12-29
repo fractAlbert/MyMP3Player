@@ -2,7 +2,7 @@
 
 A client-side, Winamp-style MP3 player that runs entirely in the browser. No server, no uploads, no build step.
 
-- **Winamp look**: main window, equalizer, playlist, draggable/snapping/shade-able windows, 7-segment LCD clock, scrolling title.
+- **Classic look**: main window, equalizer, playlist, draggable/snapping/shade-able windows, 7-segment LCD clock, scrolling title.
 - **Skins**: classic Winamp 2 `.wsz` skins (main, EQ and playlist windows), plus JSON colour skins (5 built in) — [docs/SKINS.md](docs/SKINS.md).
 - **Visualizations**: spectrum bars, oscilloscope, radial burst, spectrogram, plus a **plugin API** — [docs/PLUGINS.md](docs/PLUGINS.md).
 - **Waveform**: whole-track waveform (with a loading progress bar) with zoom (wheel / slider / `+` `-`), pan (drag), click-to-seek, overview strip, follow-playhead.
@@ -34,6 +34,9 @@ npm run web               # or: python -m http.server 8080  → http://localhost
 `E` EQ · `P` playlist · `W` waveform · `G` visualizer · `F` fullscreen vis · `+`/`-` waveform zoom · `L` open files.
 
 ## Notes
+
+- **Not affiliated.** MyMP3Player is an independent project. It is not affiliated with, endorsed by, or sponsored by Winamp, Nullsoft or Llama Group. "Winamp" is a trademark of its owner and is used here only to describe compatibility with the classic `.wsz` skin format. All code and artwork in this repository (including the icon and built-in skins) is original.
+- **Skins are not bundled.** Classic `.wsz` skins are the work of their authors and are not included here; load your own. Please respect each skin's licence if you redistribute one.
 
 - Files never leave your machine. Skins, plugins, layout, volume and EQ are saved; the playlist is saved in the desktop app only (browsers can't reopen local files without you picking them again).
 - Plugin hook: `MyMP3Player.addFrameProvider(fn)` lets code add analysis (beat detection, etc.) to every visualizer `frame`; `MyMP3Player.audio` exposes the audio engine.

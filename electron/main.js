@@ -4,13 +4,14 @@
 //    like the original Winamp. The extra windows are opened by the main renderer with window.open() so that all of
 //    them share one JS context (one audio engine, one playlist).
 //  - window layout persistence, edge snapping between windows, files opened from Explorer, media keys.
-const { app, BrowserWindow, protocol, net, ipcMain, globalShortcut, Menu, dialog, screen } = require('electron');
+const { app, BrowserWindow, protocol, net, ipcMain, globalShortcut, Menu, dialog, screen, Tray, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { Readable } = require('stream');
 
 const ROOT = path.join(__dirname, '..');
+const ICON = path.join(ROOT, 'build', 'icon.png');
 const AUDIO_RE = /\.(mp3|ogg|oga|opus|wav|flac|m4a|aac|weba|webm)$/i;
 const MEDIA_RE = /\.(mp3|ogg|oga|opus|wav|flac|m4a|aac|weba|webm|wsz)$/i;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
@@ -45,6 +46,7 @@ let saveTimer = 0;
 
 const wins = new Map(); // id -> BrowserWindow
 let mainWin = null;
+let tray = null;
 let quitting = false;
 let pending = []; // files given before the renderer is ready
 
@@ -152,8 +154,8 @@ function resetLayout() {
 }
 
 // Snap a window being dragged to screen edges and to the other visible windows.
-function snapBounds(id, nb) {
-  const others = [...wins].filter(([k, w]) => k !== id && !w.isDestroyed() && w.isVisible()).map(([, w]) => w.getBounds());
+function snapBounds(id, nb, exclude = new Set()) {
+  const others = [...wins].filter(([k, w]) => k !== id && !exclude.has(k) && !w.isDestroyed() && w.isVisible()).map(([, w]) => w.getBounds());
   const wa = screen.getDisplayMatching(nb).workArea;
   const { x, y, width: w, height: h } = nb;
   let nx = x, ny = y, dx = SNAP + 1, dy = SNAP + 1;
@@ -169,14 +171,61 @@ function snapBounds(id, nb) {
   return { x: dx <= SNAP ? nx : x, y: dy <= SNAP ? ny : y, width: w, height: h };
 }
 
+// Windows whose edges touch (directly or through other windows) the given one: they travel with the main window.
+function dockedGroup(rootId) {
+  const vis = [...wins].filter(([, w]) => !w.isDestroyed() && w.isVisible()).map(([k, w]) => [k, w.getBounds()]);
+  const touch = (a, b) => {
+    const t = 3;
+    const xo = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+    const yo = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+    return (xo > 0 && (Math.abs(a.y + a.height - b.y) <= t || Math.abs(b.y + b.height - a.y) <= t)) ||
+           (yo > 0 && (Math.abs(a.x + a.width - b.x) <= t || Math.abs(b.x + b.width - a.x) <= t));
+  };
+  const group = new Map([[rootId, vis.find(([k]) => k === rootId)[1]]]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [k, b] of vis) {
+      if (group.has(k)) continue;
+      if ([...group.values()].some(g => touch(g, b))) { group.set(k, b); grew = true; }
+    }
+  }
+  return group;
+}
+
+let drag = null; // main-window drag in progress: { origin, group }
+
 function wire(id, w) {
   wins.set(id, w);
   w.setMenuBarVisibility(false);
-  w.on('will-move', (e, nb) => {
-    const sb = snapBounds(id, nb);
-    if (sb.x !== nb.x || sb.y !== nb.y) { e.preventDefault(); w.setBounds(sb); }
+  // The OS runs the drag; docked windows follow on every move event, and edge snapping happens on drop.
+  // (Cancelling will-move to snap live stalls the OS move loop, so it is not used.)
+  w.on('will-move', () => { if (id === 'main' && !drag) drag = { origin: w.getBounds(), group: dockedGroup('main') }; });
+  w.on('move', () => {
+    if (id !== 'main' || !drag) return;
+    const b = w.getBounds(), dx = b.x - drag.origin.x, dy = b.y - drag.origin.y;
+    for (const [k, gb] of drag.group) {
+      const gw = wins.get(k);
+      if (k !== 'main' && gw && !gw.isDestroyed()) gw.setBounds({ x: gb.x + dx, y: gb.y + dy, width: gb.width, height: gb.height });
+    }
   });
-  w.on('moved', () => remember(id));
+  w.on('moved', () => {
+    if (w.isDestroyed()) return;
+    const cur = w.getBounds();
+    if (id === 'main' && drag) {
+      const g = drag.group, o = drag.origin; drag = null;
+      const sb = snapBounds('main', cur, new Set(g.keys()));
+      const dx = sb.x - o.x, dy = sb.y - o.y;
+      for (const [k, gb] of g) {
+        const gw = wins.get(k);
+        if (gw && !gw.isDestroyed()) gw.setBounds({ x: gb.x + dx, y: gb.y + dy, width: gb.width, height: gb.height });
+        remember(k);
+      }
+      return;
+    }
+    const sb = snapBounds(id, cur);
+    if (sb.x !== cur.x || sb.y !== cur.y) w.setBounds(sb);
+    remember(id);
+  });
   w.on('resized', () => remember(id));
   if (id !== 'main') {
     w.on('close', e => { if (!quitting) { e.preventDefault(); setOpen(id, false); } });
@@ -313,11 +362,24 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('win:reset-layout', () => resetLayout());
     ipcMain.on('win:minimize-all', () => { for (const w of wins.values()) if (!w.isDestroyed()) w.minimize(); });
     ipcMain.on('win:quit', () => app.quit());
+    // resize grip: the renderer reports pointer movement, the cursor position is read here (same units as bounds)
+    let rs = null;
+    ipcMain.on('win:resize-start', (_e, id) => {
+      const w = wins.get(id);
+      if (w && BASE[id] && BASE[id].resizable && !st(id).shade) rs = { id, w, b: w.getBounds(), p: screen.getCursorScreenPoint() };
+    });
+    ipcMain.on('win:resize-move', () => {
+      if (!rs || rs.w.isDestroyed()) return;
+      const p = screen.getCursorScreenPoint(), sc = layout.scale;
+      rs.w.setBounds({ x: rs.b.x, y: rs.b.y,
+        width: Math.max(Math.round(220 * sc), rs.b.width + p.x - rs.p.x), height: Math.max(Math.round(90 * sc), rs.b.height + p.y - rs.p.y) });
+    });
+    ipcMain.on('win:resize-end', () => { if (rs) { remember(rs.id); rs = null; } });
 
     // ---- main window
     Menu.setApplicationMenu(null);
     const common = {
-      frame: false, maximizable: false, fullscreenable: true, backgroundColor: '#0d0e14',
+      icon: ICON, frame: false, maximizable: false, fullscreenable: true, backgroundColor: '#0d0e14',
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false,
         nodeIntegration: false, backgroundThrottling: false },
     };
@@ -340,6 +402,34 @@ if (!app.requestSingleInstanceLock()) {
     mainWin.webContents.on('did-create-window', (child, { frameName }) => wire(String(frameName).replace(/^mmp3-/, ''), child));
 
     mainWin.loadURL('app://app/');
+
+    // ---- tray icon: the extra windows are hidden from the taskbar, so the tray is the way back to them
+    try {
+      tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+      tray.setToolTip('MyMP3Player');
+      const showAll = () => { for (const w of wins.values()) if (!w.isDestroyed() && (w === mainWin || w.isVisible() || w.isMinimized())) { if (w.isMinimized()) w.restore(); } mainWin.show(); mainWin.focus(); };
+      const send = n => mainWin && mainWin.webContents.send('media-key', n);
+      tray.setContextMenu(Menu.buildFromTemplate([
+        { label: 'Show player', click: showAll },
+        { type: 'separator' },
+        { label: 'Play / Pause', click: () => send('playpause') }, { label: 'Next', click: () => send('next') },
+        { label: 'Previous', click: () => send('prev') }, { label: 'Stop', click: () => send('stop') },
+        { type: 'separator' },
+        { label: 'Quit', click: () => app.quit() },
+      ]));
+      tray.on('click', showAll);
+    } catch { /* no tray available */ }
+
+    // ---- auto-update (installed builds only): checks GitHub releases, installs on next quit
+    if (app.isPackaged) {
+      try {
+        const { autoUpdater } = require('electron-updater');
+        autoUpdater.autoDownload = true;
+        autoUpdater.autoInstallOnAppQuit = true;
+        autoUpdater.on('error', () => { /* offline or no release yet */ });
+        autoUpdater.checkForUpdates().catch(() => {});
+      } catch { /* updater not bundled */ }
+    }
 
     for (const [key, name] of [['MediaPlayPause', 'playpause'], ['MediaNextTrack', 'next'], ['MediaPreviousTrack', 'prev'], ['MediaStop', 'stop']]) {
       try { globalShortcut.register(key, () => mainWin && mainWin.webContents.send('media-key', name)); } catch { /* key unavailable */ }

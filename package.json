@@ -1,9 +1,10 @@
 {
   "name": "mymp3player",
   "version": "0.2.0",
-  "description": "Winamp-style MP3 player with skins, visualizer plugins and a zoomable waveform",
+  "description": "Classic-style MP3 player with skins, visualizer plugins and a zoomable waveform",
   "main": "electron/main.js",
   "private": true,
+  "license": "MIT",
   "author": "fractAlbert",
   "scripts": {
     "start": "electron .",
@@ -14,6 +15,7 @@
     "appId": "com.fractalbert.mymp3player",
     "productName": "MyMP3Player",
     "files": [
+      "build/icon.png",
       "electron/**",
       "index.html",
       "css/**",
@@ -23,8 +25,16 @@
       "package.json"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/icon.ico"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "fractAlbert",
+        "repo": "MyMP3Player"
+      }
+    ],
     "fileAssociations": [
       {
         "ext": "mp3",
@@ -53,10 +63,13 @@
       },
       {
         "ext": "wsz",
-        "name": "Winamp skin",
+        "name": "Classic skin (.wsz)",
         "role": "Editor"
       }
     ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "electron": "^45.8.2",

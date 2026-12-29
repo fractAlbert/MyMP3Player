@@ -19,6 +19,9 @@ contextBridge.exposeInMainWorld('native', {
     resetLayout: () => ipcRenderer.send('win:reset-layout'),
     minimizeAll: () => ipcRenderer.send('win:minimize-all'),
     quit: () => ipcRenderer.send('win:quit'),
+    resizeStart: id => ipcRenderer.send('win:resize-start', id),
+    resizeMove: () => ipcRenderer.send('win:resize-move'),
+    resizeEnd: () => ipcRenderer.send('win:resize-end'),
     onState: cb => ipcRenderer.on('win-state', (_e, s) => cb(s)),
   },
 });
